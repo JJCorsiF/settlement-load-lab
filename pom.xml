@@ -14,18 +14,26 @@
   <description>Synthetic local laboratory for backend overload diagnosis and recovery</description>
   <properties>
       <java.version>21</java.version>
+      <logback.version>1.6.6</logback.version>
+      <jackson-bom.version>3.2.4</jackson-bom.version>
+      <tomcat.version>11.0.29</tomcat.version>
   </properties>
   <dependencyManagement>
     <dependencies>
         <dependency>
-            <groupId>ch.qos.logback</groupId>
-            <artifactId>logback-classic</artifactId>
-            <version>1.6.6</version>
+            <groupId>org.springframework</groupId>
+            <artifactId>spring-framework-bom</artifactId>
+            <version>7.0.11</version>
+            <type>pom</type>
+            <scope>import</scope>
         </dependency>
+        <!-- Child import also aligns annotations ahead of the parent's Jackson 2 BOM. -->
         <dependency>
-            <groupId>tools.jackson.core</groupId>
-            <artifactId>jackson-databind</artifactId>
-            <version>3.2.4</version>
+            <groupId>tools.jackson</groupId>
+            <artifactId>jackson-bom</artifactId>
+            <version>${jackson-bom.version}</version>
+            <type>pom</type>
+            <scope>import</scope>
         </dependency>
         <dependency>
             <groupId>com.github.luben</groupId>
@@ -40,7 +48,7 @@
         <dependency>
             <groupId>org.xerial.snappy</groupId>
             <artifactId>snappy-java</artifactId>
-            <version>1.1.10.9</version>
+            <version>1.1.10.10</version>
         </dependency>
         <dependency>
             <groupId>org.apache.kafka</groupId>
@@ -48,9 +56,24 @@
             <version>4.4.0</version>
         </dependency>
         <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-actuator</artifactId>
+            <version>4.0.10</version>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.kafka</groupId>
+            <artifactId>spring-kafka</artifactId>
+            <version>4.0.9</version>
+        </dependency>
+        <dependency>
             <groupId>net.minidev</groupId>
             <artifactId>json-smart</artifactId>
             <version>2.6.1</version>
+        </dependency>
+        <dependency>
+            <groupId>org.objenesis</groupId>
+            <artifactId>objenesis</artifactId>
+            <version>3.6</version>
         </dependency>
         <dependency>
             <groupId>org.ow2.asm</groupId>
@@ -79,6 +102,7 @@
     <dependency>
         <groupId>org.postgresql</groupId>
         <artifactId>postgresql</artifactId>
+        <version>42.7.15</version>
         <scope>runtime</scope>
     </dependency>
     <dependency>
