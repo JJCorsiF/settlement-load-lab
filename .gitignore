@@ -1,0 +1,6 @@
+/target/
+/artifacts/
+/.env
+/.idea/
+*.iml
+.DS_Store

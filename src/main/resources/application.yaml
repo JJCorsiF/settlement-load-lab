@@ -1,0 +1,39 @@
+spring:
+  application:
+    name: settlement-load-lab
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:15432/settlement_lab}
+    username: ${DB_USER:lab}
+    password: ${DB_PASSWORD:local-demo-only}
+    hikari:
+      maximum-pool-size: 8
+      minimum-idle: 0
+      connection-timeout: 1000
+      pool-name: settlement-writer
+  sql:
+    init:
+      mode: always
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:19092}
+    admin:
+      fail-fast: true
+    consumer:
+      group-id: settlement-lab
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 500
+    listener:
+      type: batch
+      ack-mode: batch
+      concurrency: 1
+server:
+  address: 0.0.0.0
+  port: 8080
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: never
