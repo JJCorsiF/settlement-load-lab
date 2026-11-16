@@ -39,3 +39,5 @@ docker compose --project-name settlement-load-lab up -d --wait kafka postgres
 ```
 
 The integration suite checks exact stored event contents, committed offsets and partial-batch replay. Stopping the stack keeps Kafka and PostgreSQL data.
+
+[Ingestion design and failure behavior](docs/ARCHITECTURE.md)
