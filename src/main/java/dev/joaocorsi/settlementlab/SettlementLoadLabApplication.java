@@ -5,7 +5,9 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
 public class SettlementLoadLabApplication {
-    public static void main(String[] args) {
-        SpringApplication.run(SettlementLoadLabApplication.class, args);
+    public static void main(String[] args) throws Exception {
+        if (!SettlementCommands.run(args)) {
+            SpringApplication.run(SettlementLoadLabApplication.class, args);
+        }
     }
 }

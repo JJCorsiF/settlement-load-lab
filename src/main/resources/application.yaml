@@ -10,6 +10,11 @@ spring:
       minimum-idle: 0
       connection-timeout: 1000
       pool-name: settlement-writer
+      data-source-properties:
+        socketTimeout: 10
+  jdbc:
+    template:
+      query-timeout: 5s
   sql:
     init:
       mode: always
@@ -22,10 +27,17 @@ spring:
       enable-auto-commit: false
       auto-offset-reset: earliest
       max-poll-records: 500
+      properties:
+        # Allow 500 sequential writes at up to 6 seconds each, plus a 10-minute margin.
+        "[max.poll.interval.ms]": 3600000
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
       type: batch
       ack-mode: batch
       concurrency: 1
+settlement:
+  topic: ${SETTLEMENT_TOPIC:synthetic-settlement-events}
 server:
   address: 0.0.0.0
   port: 8080
