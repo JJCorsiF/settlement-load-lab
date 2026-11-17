@@ -3,7 +3,7 @@ WORKDIR /workspace
 # The checksum is for the ZIP archive; prevent wrapper tar.gz fallback.
 RUN if ! command -v unzip; then echo "Installing missing unzip for pinned ZIP checksum verification"; apt-get update && apt-get install --no-install-recommends -y unzip && rm -rf /var/lib/apt/lists/*; fi
 COPY .mvn .mvn
-COPY mvnw pom.xml ./
+COPY mvnw pom.xml spotbugs-exclude.xml ./
 RUN ./mvnw --batch-mode dependency:go-offline
 COPY src src
 COPY build/HealthCheck.java /tmp/HealthCheck.java

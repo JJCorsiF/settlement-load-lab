@@ -1,5 +1,4 @@
 target
-.git
+.*
+!.mvn
 artifacts
-.env
-.idea

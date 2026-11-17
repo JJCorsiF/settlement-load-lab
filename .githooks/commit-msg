@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+message=$(git stripspace --strip-comments < "$1")
+header=${message%%$'\n'*}
+pattern='^[[:alnum:]_-]+(\([^()[:cntrl:]]+\))?!?: [^[:space:]].*$'
+if [[ ! $header =~ $pattern ]] ||
+   [[ $message == *$'\n'* && $message != "$header"$'\n\n'* ]]; then
+  printf '%s\n' 'Use a Conventional Commits subject such as fix(ingestion): retain the batch offset.' >&2
+  exit 1
+fi
+if [[ $message =~ (^|$'\n')BREAKING[[:space:]-]CHANGE:[[:blank:]]*($|$'\n') ]]; then
+  printf '%s\n' 'A BREAKING CHANGE footer needs a description.' >&2
+  exit 1
+fi

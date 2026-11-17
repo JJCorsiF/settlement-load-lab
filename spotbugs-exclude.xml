@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<FindBugsFilter>
+  <!-- These constructors retain shared services or I/O collaborators supplied by their caller. -->
+  <Match>
+    <Bug pattern="EI_EXPOSE_REP2"/>
+    <Method name="&lt;init&gt;"/>
+    <Or>
+      <And>
+        <Class name="dev.joaocorsi.settlementlab.adapter.in.cli.SettlementCommands"/>
+        <Field name="output"/>
+      </And>
+      <And>
+        <Class name="dev.joaocorsi.settlementlab.adapter.in.kafka.SettlementBatchListener"/>
+        <Field name="ingestion"/>
+      </And>
+      <And>
+        <Class name="dev.joaocorsi.settlementlab.adapter.out.jdbc.JdbcSettlementEventStore"/>
+        <Field name="jdbc"/>
+      </And>
+      <And>
+        <Class name="dev.joaocorsi.settlementlab.adapter.out.jdbc.SlowSettlementEventStore"/>
+        <Field name="~^(jdbc|store|transaction)$"/>
+      </And>
+      <And>
+        <Class name="dev.joaocorsi.settlementlab.adapter.out.metrics.SettlementRunReadings"/>
+        <Field name="~^(kafka|observer)$"/>
+      </And>
+      <And>
+        <Class name="dev.joaocorsi.settlementlab.application.IngestSettlementBatch"/>
+        <Field name="~^(observer|store)$"/>
+      </And>
+    </Or>
+  </Match>
+</FindBugsFilter>

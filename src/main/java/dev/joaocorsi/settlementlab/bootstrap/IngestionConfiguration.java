@@ -16,20 +16,21 @@ import org.springframework.kafka.listener.CommonContainerStoppingErrorHandler;
 
 @Configuration(proxyBeanMethods = false)
 class IngestionConfiguration {
-    @Bean
-    SettlementBatchListener settlementBatchListener(JdbcTemplate jdbc, MeterRegistry metrics) {
-        var ingestion = new IngestSettlementBatch(new JdbcSettlementEventStore(jdbc),
-                new MicrometerIngestionObserver(metrics));
-        return new SettlementBatchListener(ingestion, new SettlementEventJson());
-    }
+  @Bean
+  SettlementBatchListener settlementBatchListener(JdbcTemplate jdbc, MeterRegistry metrics) {
+    var ingestion =
+        new IngestSettlementBatch(
+            new JdbcSettlementEventStore(jdbc), new MicrometerIngestionObserver(metrics));
+    return new SettlementBatchListener(ingestion, new SettlementEventJson());
+  }
 
-    @Bean
-    NewTopic settlementEvents(@Value("${settlement.topic}") String topic) {
-        return TopicBuilder.name(topic).partitions(1).replicas(1).build();
-    }
+  @Bean
+  NewTopic settlementEvents(@Value("${settlement.topic}") String topic) {
+    return TopicBuilder.name(topic).partitions(1).replicas(1).build();
+  }
 
-    @Bean
-    CommonContainerStoppingErrorHandler stopOnBatchFailure() {
-        return new CommonContainerStoppingErrorHandler();
-    }
+  @Bean
+  CommonContainerStoppingErrorHandler stopOnBatchFailure() {
+    return new CommonContainerStoppingErrorHandler();
+  }
 }
