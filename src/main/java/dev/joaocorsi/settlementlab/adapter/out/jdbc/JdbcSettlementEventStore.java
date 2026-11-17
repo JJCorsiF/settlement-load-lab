@@ -1,19 +1,20 @@
-package dev.joaocorsi.settlementlab;
+package dev.joaocorsi.settlementlab.adapter.out.jdbc;
 
 import java.time.ZoneOffset;
 
+import dev.joaocorsi.settlementlab.application.port.SettlementEventStore;
+import dev.joaocorsi.settlementlab.domain.SettlementEvent;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.stereotype.Component;
 
-@Component
-class SettlementEventWriter {
+public final class JdbcSettlementEventStore implements SettlementEventStore {
     private final JdbcTemplate jdbc;
 
-    SettlementEventWriter(JdbcTemplate jdbc) {
+    public JdbcSettlementEventStore(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
-    boolean insert(SettlementEvent event) {
+    @Override
+    public boolean insert(SettlementEvent event) {
         return jdbc.update("""
                 INSERT INTO received_event (
                     run_id, event_id, merchant_id, settlement_window,

@@ -1,4 +1,6 @@
-package dev.joaocorsi.settlementlab;
+package dev.joaocorsi.settlementlab.integration;
+
+import dev.joaocorsi.settlementlab.SettlementLoadLabApplication;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -6,6 +8,17 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+
+import dev.joaocorsi.settlementlab.domain.SettlementEvent;
+import dev.joaocorsi.settlementlab.application.GenerateSettlementManifest;
+import dev.joaocorsi.settlementlab.adapter.out.kafka.KafkaSettlementEventPublisher;
+import dev.joaocorsi.settlementlab.adapter.json.SettlementEventJson;
+import org.apache.kafka.clients.producer.KafkaProducer;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.common.serialization.StringSerializer;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.micrometer.core.instrument.MeterRegistry;
 import org.apache.kafka.clients.admin.Admin;
@@ -29,19 +42,22 @@ import static org.awaitility.Awaitility.await;
 // Includes cold Spring startup; operation-specific deadlines remain shorter.
 @Timeout(300)
 class IngestionIntegrationTest {
-    private static final Duration DEADLINE = Duration.ofSeconds(30);
+    private final Duration deadline = Duration.ofSeconds(30);
 
     @Test
     void persistsTheExactSmallManifestAndCommitsItsEndOffset() throws Exception {
+        // Given an isolated topic, consumer group and database schema.
         try (var trial = new Trial()) {
-            var manifest = SettlementManifest.generate(trial.run, 31, 4);
+            var manifest = new GenerateSettlementManifest().generate(trial.run, 31, 4);
             try (var app = trial.openApp()) {
+                // When the complete manifest is published and consumed.
                 trial.publish(manifest);
                 var listener = app.getBean(KafkaListenerEndpointRegistry.class)
-                        .getListenerContainer(SettlementBatchListener.ID);
+                        .getListenerContainer("settlement-ingestion");
                 listener.start();
 
-                await().atMost(DEADLINE).untilAsserted(() ->
+                // Then all canonical fields and the acknowledged input position match.
+                await().atMost(deadline).untilAsserted(() ->
                         assertThat(trial.committedOffset()).isEqualTo(trial.endOffset()));
                 assertThat(trial.endOffset()).isEqualTo(4);
                 assertThat(trial.readEvents()).containsExactlyElementsOf(manifest);
@@ -52,41 +68,45 @@ class IngestionIntegrationTest {
 
     @Test
     void retainsTheLastSuccessfulOffsetAndReplaysThePartiallyPersistedBatch() throws Exception {
+        // Given an isolated topic, consumer group and database schema.
         try (var trial = new Trial()) {
-            var manifest = SettlementManifest.generate(trial.run, 31, 4);
+            var manifest = new GenerateSettlementManifest().generate(trial.run, 31, 4);
             OffsetDateTime firstPartialCommit;
             try (var app = trial.openApp()) {
                 var listener = app.getBean(KafkaListenerEndpointRegistry.class)
-                        .getListenerContainer(SettlementBatchListener.ID);
+                        .getListenerContainer("settlement-ingestion");
                 trial.publish(manifest.subList(0, 1));
                 listener.start();
-                await().atMost(DEADLINE).untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(1));
+                await().atMost(deadline).untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(1));
                 listener.stop();
 
-                // PostgreSQL rejects sequence 2 after sequence 1's auto-commit.
+                // When PostgreSQL rejects sequence 2 after sequence 1 commits.
                 trial.jdbc.execute("ALTER TABLE " + trial.schema + ".received_event "
                         + "ADD CONSTRAINT injected_failure CHECK (sequence_number <> 2)");
                 trial.publish(manifest.subList(1, 4));
                 listener.start();
 
-                await().atMost(DEADLINE).untilAsserted(() -> {
+                await().atMost(deadline).untilAsserted(() -> {
                     assertThat(attempts(app)).isEqualTo(3);
                     assertThat(listener.isRunning()).isFalse();
                 });
                 assertThat(app.getBean(MeterRegistry.class).get("settlement.ingestion.batch.size")
                         .summary().max()).isEqualTo(3);
+                // Then the failed batch retains its starting offset and durable prefix.
                 assertThat(trial.committedOffset()).isEqualTo(1);
                 assertThat(trial.endOffset()).isEqualTo(4);
                 assertThat(trial.readEvents()).containsExactlyElementsOf(manifest.subList(0, 2));
                 firstPartialCommit = trial.processedAt(1);
             }
 
+            // When the dependency is restored and the same group restarts.
             trial.jdbc.execute("ALTER TABLE " + trial.schema + ".received_event DROP CONSTRAINT injected_failure");
             try (var restarted = trial.openApp()) {
                 restarted.getBean(KafkaListenerEndpointRegistry.class)
-                        .getListenerContainer(SettlementBatchListener.ID).start();
+                        .getListenerContainer("settlement-ingestion").start();
 
-                await().atMost(DEADLINE).untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(4));
+                await().atMost(deadline).untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(4));
+                // Then replay is observable, harmless and complete.
                 assertThat(trial.readEvents()).containsExactlyElementsOf(manifest);
                 assertThat(trial.processedAt(1)).isEqualTo(firstPartialCommit);
                 assertThat(attempts(restarted)).isEqualTo(3);
@@ -98,11 +118,64 @@ class IngestionIntegrationTest {
         }
     }
 
-    private static double attempts(ConfigurableApplicationContext app) {
+    @Test
+    void preservesTheFirstPayloadWhileAllowingTheSameEventIdInAnotherRun() throws Exception {
+        // Given a report, a conflicting redelivery and a report in another run.
+        try (var trial = new Trial(); var app = trial.openApp()) {
+            var original = new GenerateSettlementManifest().generate(trial.run, 31, 1).getFirst();
+            var conflicting = new SettlementEvent(original.runId(), original.eventId(), "changed-merchant",
+                    original.settlementWindow(), original.sequenceNumber(), original.occurredAt(), original.producedAt());
+            var otherRun = new SettlementEvent(UUID.randomUUID(), original.eventId(), "other-run-merchant",
+                    original.settlementWindow(), original.sequenceNumber(), original.occurredAt(), original.producedAt());
+
+            // When all three deliveries are consumed.
+            trial.publish(List.of(original, conflicting, otherRun));
+            app.getBean(KafkaListenerEndpointRegistry.class).getListenerContainer("settlement-ingestion").start();
+
+            // Then identity spans run and event, and redelivery never overwrites the first payload.
+            await().atMost(deadline).untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(3));
+            assertThat(trial.readEvents()).containsExactlyInAnyOrder(original, otherRun);
+            assertThat(attempts(app)).isEqualTo(3);
+            assertThat(app.getBean(MeterRegistry.class).get("settlement.ingestion.duplicates").counter().count())
+                    .isEqualTo(1);
+        }
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"not-json", "{}"})
+    void stopsWithoutAcknowledgingWhenAnInvalidRecordFollowsAValidOne(String invalidPayload) throws Exception {
+        // Given a successful prefix and a later poll containing a poison record.
+        try (var trial = new Trial(); var app = trial.openApp()) {
+            var manifest = new GenerateSettlementManifest().generate(trial.run, 31, 3);
+            var listener = app.getBean(KafkaListenerEndpointRegistry.class).getListenerContainer("settlement-ingestion");
+            trial.publish(manifest.subList(0, 1));
+            listener.start();
+            await().atMost(deadline).untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(1));
+            listener.stop();
+            var json = new SettlementEventJson();
+            trial.publishRaw(java.util.Arrays.asList(json.encode(manifest.get(1)), invalidPayload,
+                    json.encode(manifest.get(2))));
+
+            // When the listener reaches malformed JSON, missing required fields or a tombstone.
+            listener.start();
+
+            // Then valid earlier work is durable, later work is untouched, and no input is skipped.
+            await().atMost(deadline).untilAsserted(() -> {
+                assertThat(attempts(app)).isEqualTo(3);
+                assertThat(listener.isRunning()).isFalse();
+            });
+            assertThat(trial.readEvents()).containsExactlyElementsOf(manifest.subList(0, 2));
+            assertThat(trial.committedOffset()).isEqualTo(1);
+            assertThat(trial.endOffset()).isEqualTo(4);
+        }
+    }
+
+    private double attempts(ConfigurableApplicationContext app) {
         return app.getBean(MeterRegistry.class).get("settlement.ingestion.delivery.attempts").counter().count();
     }
 
-    private static final class Trial implements AutoCloseable {
+    private final class Trial implements AutoCloseable {
         private final UUID run = UUID.randomUUID();
         private final String schema = "lab_it_" + run.toString().replace("-", "");
         private final String topic = schema + "_events";
@@ -142,8 +215,17 @@ class IngestionIntegrationTest {
         }
 
         void publish(List<SettlementEvent> manifest) throws Exception {
-            try (var producer = new SettlementProducer(brokers, topic)) {
+            try (var producer = new KafkaSettlementEventPublisher(brokers, topic, new SettlementEventJson())) {
                 producer.publish(manifest);
+            }
+        }
+
+        void publishRaw(List<String> payloads) throws Exception {
+            try (var producer = new KafkaProducer<String, String>(Map.of("bootstrap.servers", brokers,
+                    "acks", "all", "max.block.ms", 10000), new StringSerializer(), new StringSerializer())) {
+                for (var payload : payloads) {
+                    producer.send(new ProducerRecord<>(topic, "synthetic-test", payload)).get(10, TimeUnit.SECONDS);
+                }
             }
         }
 
@@ -184,11 +266,11 @@ class IngestionIntegrationTest {
         }
     }
 
-    private static String env(String name, String fallback) {
+    private String env(String name, String fallback) {
         return System.getenv().getOrDefault(name, fallback);
     }
 
-    private static String withParameters(String url, String parameters) {
+    private String withParameters(String url, String parameters) {
         return url + (url.contains("?") ? "&" : "?") + parameters;
     }
 }

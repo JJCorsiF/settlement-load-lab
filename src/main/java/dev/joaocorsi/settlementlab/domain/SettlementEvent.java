@@ -1,17 +1,13 @@
-package dev.joaocorsi.settlementlab;
+package dev.joaocorsi.settlementlab.domain;
 
 import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-import tools.jackson.databind.json.JsonMapper;
-
-record SettlementEvent(UUID runId, UUID eventId, String merchantId, String settlementWindow,
+public record SettlementEvent(UUID runId, UUID eventId, String merchantId, String settlementWindow,
         long sequenceNumber, Instant occurredAt, Instant producedAt) {
 
-    static final JsonMapper JSON = JsonMapper.builder().build();
-
-    SettlementEvent {
+    public SettlementEvent {
         Objects.requireNonNull(runId, "runId");
         Objects.requireNonNull(eventId, "eventId");
         Objects.requireNonNull(merchantId, "merchantId");
