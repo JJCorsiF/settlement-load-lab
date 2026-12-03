@@ -15,7 +15,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AdminClientConfig;
 import org.apache.kafka.clients.admin.OffsetSpec;
@@ -58,9 +60,7 @@ class IngestionIntegrationTest {
         listener.start();
 
         // Then all canonical fields and the acknowledged input position match.
-        await()
-            .atMost(deadline)
-            .untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(trial.endOffset()));
+        trial.awaitCommittedOffset(4);
         assertThat(trial.endOffset()).isEqualTo(4);
         assertThat(trial.readEvents()).containsExactlyElementsOf(manifest);
         assertThat(attempts(app)).isEqualTo(4);
@@ -110,9 +110,7 @@ class IngestionIntegrationTest {
                 .getListenerContainer("settlement-ingestion");
         trial.publish(manifest.subList(0, 1));
         listener.start();
-        await()
-            .atMost(deadline)
-            .untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(1));
+        trial.awaitCommittedOffset(1);
         listener.stop();
 
         // When PostgreSQL rejects sequence 2 after sequence 1 commits.
@@ -153,9 +151,7 @@ class IngestionIntegrationTest {
             .getListenerContainer("settlement-ingestion")
             .start();
 
-        await()
-            .atMost(deadline)
-            .untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(4));
+        trial.awaitCommittedOffset(4);
         // Then replay is observable, harmless and complete.
         assertThat(trial.readEvents()).containsExactlyElementsOf(manifest);
         assertThat(trial.processedAt(1)).isEqualTo(firstPartialCommit);
@@ -210,9 +206,7 @@ class IngestionIntegrationTest {
           .start();
 
       // Then identity spans run and event, and redelivery never overwrites the first payload.
-      await()
-          .atMost(deadline)
-          .untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(3));
+      trial.awaitCommittedOffset(3);
       assertThat(trial.readEvents()).containsExactlyInAnyOrder(original, otherRun);
       assertThat(attempts(app)).isEqualTo(3);
       assertThat(
@@ -238,9 +232,7 @@ class IngestionIntegrationTest {
               .getListenerContainer("settlement-ingestion");
       trial.publish(manifest.subList(0, 1));
       listener.start();
-      await()
-          .atMost(deadline)
-          .untilAsserted(() -> assertThat(trial.committedOffset()).isEqualTo(1));
+      trial.awaitCommittedOffset(1);
       listener.stop();
       var json = new SettlementEventJson();
       trial.publishRaw(
@@ -343,6 +335,18 @@ class IngestionIntegrationTest {
               .get(10, TimeUnit.SECONDS);
         }
       }
+    }
+
+    void awaitCommittedOffset(long expectedOffset) {
+      await()
+          .atMost(deadline)
+          .ignoreExceptionsMatching(
+              error ->
+                  error instanceof TimeoutException
+                      || error instanceof ExecutionException
+                          && error.getCause()
+                              instanceof org.apache.kafka.common.errors.TimeoutException)
+          .untilAsserted(() -> assertThat(committedOffset()).isEqualTo(expectedOffset));
     }
 
     Long committedOffset() throws Exception {
