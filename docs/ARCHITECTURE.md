@@ -11,3 +11,7 @@ PostgreSQL uses `(run_id, event_id)` as the key. An insert for an existing key p
 ## Application boundaries
 
 The domain defines valid settlement reports and their identity. Application use cases generate manifests and decide when a batch succeeds. Ports express publishing, storage and observation. Adapters handle Kafka delivery, PostgreSQL writes, JSON and Micrometer. Spring assembles them at startup. This keeps domain rules usable without infrastructure and lets integration tests exercise the delivery and persistence contracts against real services.
+
+## Controlled database slowdown
+
+The optional hold runs inside the write transaction after the insert. PostgreSQL retains the writer connection until the hold and commit finish, and a statement timeout rolls the insert back.

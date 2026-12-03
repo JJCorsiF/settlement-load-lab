@@ -11,6 +11,7 @@ import dev.joaocorsi.settlementlab.domain.SettlementEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -41,12 +42,14 @@ import org.springframework.kafka.config.KafkaListenerEndpointRegistry;
 class IngestionIntegrationTest {
   private final Duration deadline = Duration.ofSeconds(30);
 
-  @Test
-  void persistsTheExactSmallManifestAndCommitsItsEndOffset() throws Exception {
+  @ParameterizedTest
+  @ValueSource(strings = {"0ms", "30ms"})
+  void persistsTheExactSmallManifestAndCommitsItsEndOffset(String transactionHold)
+      throws Exception {
     // Given an isolated topic, consumer group and database schema.
     try (var trial = new Trial()) {
       var manifest = new GenerateSettlementManifest().generate(trial.run, 31, 4);
-      try (var app = trial.openApp()) {
+      try (var app = trial.openApp("--settlement.writer.transaction-hold=" + transactionHold)) {
         // When the complete manifest is published and consumed.
         trial.publish(manifest);
         var listener =
@@ -62,6 +65,36 @@ class IngestionIntegrationTest {
         assertThat(trial.readEvents()).containsExactlyElementsOf(manifest);
         assertThat(attempts(app)).isEqualTo(4);
       }
+    }
+  }
+
+  @Test
+  void rollsBackTheInsertWhenTheTransactionHoldTimesOut() throws Exception {
+    // Given a fixture delay longer than the SQL timeout and one published event.
+    try (var trial = new Trial();
+        var app =
+            trial.openApp(
+                "--settlement.writer.transaction-hold=10s",
+                "--spring.jdbc.template.query-timeout=1s")) {
+      trial.publish(new GenerateSettlementManifest().generate(trial.run, 31, 1));
+      var listener =
+          app.getBean(KafkaListenerEndpointRegistry.class)
+              .getListenerContainer("settlement-ingestion");
+
+      // When the fixture is interrupted by PostgreSQL statement cancellation.
+      listener.start();
+
+      // Then the write is rolled back and Kafka still retains the unacknowledged event.
+      await()
+          .atMost(deadline)
+          .untilAsserted(
+              () -> {
+                assertThat(attempts(app)).isEqualTo(1);
+                assertThat(listener.isRunning()).isFalse();
+              });
+      assertThat(trial.readEvents()).isEmpty();
+      assertThat(trial.endOffset()).isEqualTo(1);
+      assertThat(trial.committedOffset()).isNull();
     }
   }
 
@@ -274,17 +307,21 @@ class IngestionIntegrationTest {
       }
     }
 
-    ConfigurableApplicationContext openApp() {
+    ConfigurableApplicationContext openApp(String... overrides) {
+      var args =
+          new ArrayList<>(
+              List.of(
+                  "--spring.kafka.bootstrap-servers=" + brokers,
+                  "--spring.kafka.consumer.group-id=" + group,
+                  "--spring.kafka.listener.auto-startup=false",
+                  "--settlement.topic=" + topic,
+                  "--spring.datasource.url=" + withParameters(dbUrl, "currentSchema=" + schema),
+                  "--spring.datasource.username=" + dbUser,
+                  "--spring.datasource.password=" + dbPassword));
+      args.addAll(List.of(overrides));
       return new SpringApplicationBuilder(SettlementLoadLabApplication.class)
           .web(WebApplicationType.NONE)
-          .run(
-              "--spring.kafka.bootstrap-servers=" + brokers,
-              "--spring.kafka.consumer.group-id=" + group,
-              "--spring.kafka.listener.auto-startup=false",
-              "--settlement.topic=" + topic,
-              "--spring.datasource.url=" + withParameters(dbUrl, "currentSchema=" + schema),
-              "--spring.datasource.username=" + dbUser,
-              "--spring.datasource.password=" + dbPassword);
+          .run(args.toArray(String[]::new));
     }
 
     void publish(List<SettlementEvent> manifest) throws Exception {

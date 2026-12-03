@@ -29,6 +29,8 @@ Reuse the run ID, seed and count to redeliver the same events. Choose a fresh ru
 
 `KAFKA_BOOTSTRAP_SERVERS` and `SETTLEMENT_TOPIC` select the CLI's Kafka destination. For a host app or sampler, `DB_URL`, `DB_USER` and `DB_PASSWORD` select PostgreSQL.
 
+Set `SETTLEMENT_WRITER_TRANSACTION_HOLD=30ms` when starting the app to hold each writer transaction open before commit. The hold defaults to zero.
+
 ## Verify and stop
 
 ```sh

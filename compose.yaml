@@ -55,6 +55,7 @@ services:
       DB_USER: lab
       DB_PASSWORD: local-demo-only
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SETTLEMENT_WRITER_TRANSACTION_HOLD: ${SETTLEMENT_WRITER_TRANSACTION_HOLD:-0ms}
     ports:
       - '127.0.0.1:18080:8080'
     depends_on:
