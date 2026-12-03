@@ -25,11 +25,21 @@ java -jar target/settlement-load-lab-*.jar produce "$run" 31 4
 
 Reuse the run ID, seed and count to redeliver the same events. Choose a fresh run ID for a separate dataset.
 
+## Observe a run
+
+```sh
+java -jar target/settlement-load-lab-*.jar sample "$run" settlement-lab 10 /tmp/settlement-samples.csv
+```
+
+Use a new CSV path. The sampler records Kafka offsets, durable rows for the run, and writer-pool activity. Use a dedicated topic and consumer group when measuring a run so the lag covers that workload. The sampler exits with an error when a required reading is unavailable.
+
 ## Configuration
 
 `KAFKA_BOOTSTRAP_SERVERS` and `SETTLEMENT_TOPIC` select the CLI's Kafka destination. For a host app or sampler, `DB_URL`, `DB_USER` and `DB_PASSWORD` select PostgreSQL.
 
 Set `SETTLEMENT_WRITER_TRANSACTION_HOLD=30ms` when starting the app to hold each writer transaction open before commit. The hold defaults to zero.
+
+For a different Actuator port, set `SETTLEMENT_ACTUATOR_URL` to the base URL with a trailing slash.
 
 ## Verify and stop
 

@@ -15,3 +15,7 @@ The domain defines valid settlement reports and their identity. Application use 
 ## Controlled database slowdown
 
 The optional hold runs inside the write transaction after the insert. PostgreSQL retains the writer connection until the hold and commit finish, and a statement timeout rolls the insert back.
+
+## Observing ingestion
+
+The sampler reads PostgreSQL through a separate connection, so counting rows leaves the writer pool available to the consumer. Kafka offsets show broker and group progress. Durable row counts show storage progress. A sample contains readings taken across services and can span changes in either system.
