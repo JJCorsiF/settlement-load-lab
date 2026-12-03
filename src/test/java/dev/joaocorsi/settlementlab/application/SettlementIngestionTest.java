@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import dev.joaocorsi.settlementlab.application.port.IngestionObserver;
 import dev.joaocorsi.settlementlab.application.port.SettlementEventStore;
 import dev.joaocorsi.settlementlab.domain.SettlementEvent;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
@@ -80,6 +81,33 @@ class SettlementIngestionTest {
     // Then all rows are present and the persisted prefix was accepted as duplicates
     assertThat(store.rows.values()).containsExactlyInAnyOrderElementsOf(manifest);
     assertThat(observations.duplicates).isEqualTo(rejectSequence);
+  }
+
+  @Test
+  void countsAnUndecodableDeliveryWithoutPersistingIt() {
+    // Given a record that fails when the input adapter decodes it.
+    var invalidRecord = new IllegalArgumentException("Invalid settlement event");
+    Iterable<SettlementEvent> batch =
+        () ->
+            new Iterator<>() {
+              @Override
+              public boolean hasNext() {
+                return true;
+              }
+
+              @Override
+              public SettlementEvent next() {
+                throw invalidRecord;
+              }
+            };
+
+    // When the delivery is processed.
+    var failure = catchThrowable(() -> ingestion.ingest(1, batch));
+
+    // Then the failing delivery is counted and the failure reaches the listener.
+    assertThat(failure).isSameAs(invalidRecord);
+    assertThat(observations.attempts).isEqualTo(1);
+    assertThat(store.rows).isEmpty();
   }
 
   private final class InMemoryStore implements SettlementEventStore {
