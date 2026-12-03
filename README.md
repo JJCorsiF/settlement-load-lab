@@ -4,31 +4,57 @@ Send synthetic settlement events through Kafka, store them in PostgreSQL, and ve
 
 ## Run locally
 
-Use Docker with Compose. The first build downloads dependencies and container images.
+Use Docker with Compose on Linux, or Docker Desktop on macOS or Windows. On Windows, use Linux containers. Run commands from the repository root. The first build downloads dependencies and container images.
 
-```sh
-./scripts/demo.sh up
-./scripts/demo.sh smoke
+```text
+docker compose --project-name settlement-load-lab up --build --detach --wait --wait-timeout 180
 ```
 
-The app exposes [health](http://127.0.0.1:18080/actuator/health) on port 18080.
+Open the app’s [health endpoint](http://127.0.0.1:18080/actuator/health) to check that it is up. On Linux or macOS, `./scripts/demo.sh smoke` also checks the database schema and Kafka topic.
 
 ## Send a sample
 
-Build the host CLI with `./mvnw verify`. Use the Java release configured in `pom.xml` and install `unzip` if the Maven Wrapper needs to download Maven.
+Use the Java release configured in `pom.xml`. On Linux or macOS, install `unzip` if the Maven Wrapper needs to download Maven. The examples use `artifacts/` inside the project for local output. You can substitute another writable directory.
+
+### Linux and macOS
 
 ```sh
+./mvnw verify
+mkdir -p artifacts
+set -- target/settlement-load-lab-*.jar
+jar="$1"
 run=00000000-0000-0000-0000-000000000001
-java -jar target/settlement-load-lab-*.jar manifest "$run" 31 4 > /tmp/settlement-manifest.jsonl
-java -jar target/settlement-load-lab-*.jar produce "$run" 31 4
+java -jar "$jar" manifest "$run" 31 4 > artifacts/settlement-manifest.jsonl
+java -jar "$jar" produce "$run" 31 4
+```
+
+### Windows Command Prompt
+
+```bat
+mvnw.cmd verify
+if not exist artifacts mkdir artifacts
+for %J in (target\settlement-load-lab-*.jar) do @set "JAR=%J"
+set "RUN_ID=00000000-0000-0000-0000-000000000001"
+java -jar "%JAR%" manifest "%RUN_ID%" 31 4 > artifacts\settlement-manifest.jsonl
+java -jar "%JAR%" produce "%RUN_ID%" 31 4
 ```
 
 Reuse the run ID, seed and count to redeliver the same events. Choose a fresh run ID for a separate dataset.
 
 ## Observe a run
 
+Run the sampler in the same terminal you used to send the sample.
+
+Linux and macOS
+
 ```sh
-java -jar target/settlement-load-lab-*.jar sample "$run" settlement-lab 10 /tmp/settlement-samples.csv
+java -jar "$jar" sample "$run" settlement-lab 10 artifacts/settlement-samples.csv
+```
+
+Windows Command Prompt
+
+```bat
+java -jar "%JAR%" sample "%RUN_ID%" settlement-lab 10 artifacts\settlement-samples.csv
 ```
 
 Use a new CSV path. The sampler records Kafka offsets, durable rows for the run, and writer-pool activity. Use a dedicated topic and consumer group when measuring a run so the lag covers that workload. The sampler exits with an error when a required reading is unavailable.
@@ -43,13 +69,16 @@ For a different Actuator port, set `SETTLEMENT_ACTUATOR_URL` to the base URL wit
 
 ## Verify and stop
 
-```sh
-./mvnw verify
+```text
 docker compose --project-name settlement-load-lab up -d --wait kafka postgres
-./mvnw -Dlab.integration=true verify
-./scripts/demo.sh down
 ```
 
-The integration suite checks exact stored event contents, committed offsets and partial-batch replay. Stopping the stack keeps Kafka and PostgreSQL data.
+Run `./mvnw -Dlab.integration=true verify` on Linux or macOS, or `mvnw.cmd -Dlab.integration=true verify` in Windows Command Prompt. The integration suite checks exact stored event contents, committed offsets and partial-batch replay.
+
+```text
+docker compose --project-name settlement-load-lab down
+```
+
+Stopping the stack keeps Kafka and PostgreSQL data.
 
 [Ingestion design and failure behavior](docs/ARCHITECTURE.md)
