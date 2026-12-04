@@ -65,6 +65,8 @@ Use a new CSV path. The sampler records Kafka offsets, durable rows for the run,
 
 Set `SETTLEMENT_WRITER_TRANSACTION_HOLD=30ms` when starting the app to hold each writer transaction open before commit. The hold defaults to zero.
 
+The app admits up to eight concurrent writes by default. For a local comparison, start the app with `SETTLEMENT_INGESTION_UNSAFE=true` to remove the admission limit while keeping the same JDBC pool. Actuator exposes `settlement.ingestion.writes.active` and `settlement.ingestion.writes.peak`. The peak is measured across the lifetime of the app process.
+
 For a different Actuator port, set `SETTLEMENT_ACTUATOR_URL` to the base URL with a trailing slash.
 
 ## Verify and stop
@@ -73,7 +75,7 @@ For a different Actuator port, set `SETTLEMENT_ACTUATOR_URL` to the base URL wit
 docker compose --project-name settlement-load-lab up -d --wait kafka postgres
 ```
 
-Run `./mvnw -Dlab.integration=true verify` on Linux or macOS, or `mvnw.cmd -Dlab.integration=true verify` in Windows Command Prompt. The integration suite checks exact stored event contents, committed offsets and partial-batch replay.
+Run `./mvnw -Dlab.integration=true verify` on Linux or macOS, or `mvnw.cmd -Dlab.integration=true verify` in Windows Command Prompt. The integration suite checks exact stored event contents, committed offsets and partial-batch replay. It also exercises a 40-event poll in both modes under the same database slowdown and checks for connection acquisition timeouts.
 
 ```text
 docker compose --project-name settlement-load-lab down

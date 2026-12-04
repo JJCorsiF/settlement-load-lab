@@ -1,10 +1,12 @@
 # Ingestion design
 
-The producer gives each synthetic report a stable identity. A single Kafka partition and consumer keep ordering and offset behavior easy to observe. The listener processes each poll in order, and each JDBC write commits independently to PostgreSQL.
+The producer gives each synthetic report a stable identity. One Kafka consumer reads a single partition. The listener decodes each poll in Kafka order and admits up to eight writes on virtual threads, matching the default JDBC pool size. Distinct events can commit in any order, and repeated deliveries of the same identity wait for the earlier write in that poll.
 
 ## Delivery and recovery
 
-Kafka commits the batch offset after the listener finishes. If a write fails, the listener stops and the failed poll stays uncommitted. Rows committed earlier in that poll remain durable. After the cause is resolved, restarting with the same consumer group lets Kafka redeliver the poll.
+The listener returns successfully after all accepted writes commit, allowing Kafka to commit the batch offset. On failure or interruption, it stops submitting work, waits for accepted writes to finish, and fails the poll. Successful siblings can leave durable rows anywhere in the failed poll. If a write is still unresolved at the two-minute batch deadline, the app terminates before the group can replay in the same process. The Kafka poll interval defaults to three minutes. Keep it above the batch deadline when overriding `SETTLEMENT_INGESTION_BATCH_DEADLINE`.
+
+After resolving the failure, restart with the same consumer group to replay the poll. Use `SETTLEMENT_INGESTION_UNSAFE=true` for a local comparison with admission disabled and the same transaction and pool settings.
 
 PostgreSQL uses `(run_id, event_id)` as the key. An insert for an existing key preserves the original payload. This lets at-least-once delivery tolerate a database commit followed by a failed or interrupted offset commit. To verify recovery, check both the committed offset and the stored event identities and payloads.
 
