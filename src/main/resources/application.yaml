@@ -28,8 +28,8 @@ spring:
       auto-offset-reset: earliest
       max-poll-records: 500
       properties:
-        # Allow 500 sequential writes at up to 6 seconds each, plus a 10-minute margin.
-        "[max.poll.interval.ms]": 3600000
+        # Allow the two-minute batch deadline plus a one-minute margin.
+        "[max.poll.interval.ms]": 180000
       key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
       value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
     listener:
@@ -38,6 +38,10 @@ spring:
       concurrency: 1
 settlement:
   topic: ${SETTLEMENT_TOPIC:synthetic-settlement-events}
+  ingestion:
+    admission-limit: ${SETTLEMENT_INGESTION_ADMISSION_LIMIT:8}
+    unsafe: ${SETTLEMENT_INGESTION_UNSAFE:false}
+    batch-deadline: ${SETTLEMENT_INGESTION_BATCH_DEADLINE:2m}
   writer:
     transaction-hold: ${SETTLEMENT_WRITER_TRANSACTION_HOLD:0ms}
 server:

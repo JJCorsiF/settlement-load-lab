@@ -19,7 +19,7 @@ public final class SettlementBatchListener {
 
   @KafkaListener(id = "settlement-ingestion", idIsGroup = false, topics = "${settlement.topic}")
   public void ingest(List<ConsumerRecord<String, String>> batch) {
-    // Defer each decode until its turn so a later bad payload preserves any committed prefix.
+    // Decode lazily so ingestion can stop reading the poll on failure.
     ingestion.ingest(
         batch.size(),
         () ->

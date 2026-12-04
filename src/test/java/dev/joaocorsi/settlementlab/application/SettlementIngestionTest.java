@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.catchThrowable;
 import dev.joaocorsi.settlementlab.application.port.IngestionObserver;
 import dev.joaocorsi.settlementlab.application.port.SettlementEventStore;
 import dev.joaocorsi.settlementlab.domain.SettlementEvent;
+import java.time.Duration;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,7 +20,17 @@ class SettlementIngestionTest {
       new GenerateSettlementManifest().generate(UUID.randomUUID(), 42, 3);
   private final InMemoryStore store = new InMemoryStore();
   private final Observations observations = new Observations();
-  private final IngestSettlementBatch ingestion = new IngestSettlementBatch(store, observations);
+  private final IngestSettlementBatch ingestion =
+      new IngestSettlementBatch(
+          store,
+          observations,
+          Runnable::run,
+          1,
+          false,
+          Duration.ofSeconds(5),
+          () -> {
+            throw new AssertionError("No unfinished writes expected");
+          });
 
   @ParameterizedTest
   @ValueSource(ints = {0, 1, 3})
@@ -140,5 +151,11 @@ class SettlementIngestionTest {
     public void duplicateAccepted() {
       duplicates++;
     }
+
+    @Override
+    public void writeStarted() {}
+
+    @Override
+    public void writeFinished() {}
   }
 }

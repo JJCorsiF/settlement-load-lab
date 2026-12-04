@@ -98,13 +98,58 @@ class IngestionIntegrationTest {
     }
   }
 
-  @Test
-  void retainsTheLastSuccessfulOffsetAndReplaysThePartiallyPersistedBatch() throws Exception {
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void comparesAdmissionUnderTheSameDatabaseSlowdown(boolean unsafe) throws Exception {
+    try (var trial = new Trial();
+        var app =
+            trial.openApp(
+                "--settlement.ingestion.unsafe=" + unsafe,
+                "--settlement.writer.transaction-hold=500ms")) {
+      var manifest = new GenerateSettlementManifest().generate(new UUID(0L, 31L), 31, 40);
+      var listener =
+          app.getBean(KafkaListenerEndpointRegistry.class)
+              .getListenerContainer("settlement-ingestion");
+      var metrics = app.getBean(MeterRegistry.class);
+      var poolTimeouts = metrics.get("hikaricp.connections.timeout").counter();
+      var activeWrites = metrics.get("settlement.ingestion.writes.active").gauge();
+      var peakWrites = metrics.get("settlement.ingestion.writes.peak").gauge();
+      trial.publish(manifest);
+      listener.start();
+
+      if (unsafe) {
+        await().atMost(deadline).untilAsserted(() -> assertThat(listener.isRunning()).isFalse());
+        assertThat(poolTimeouts.count()).isPositive();
+        assertThat(peakWrites.value()).isGreaterThan(8);
+        assertThat(trial.committedOffset()).isNull();
+        assertThat(trial.readEvents())
+            .isNotEmpty()
+            .hasSizeLessThan(manifest.size())
+            .isSubsetOf(manifest);
+      } else {
+        trial.awaitCommittedOffset(manifest.size());
+        assertThat(listener.isRunning()).isTrue();
+        assertThat(poolTimeouts.count()).isZero();
+        assertThat(peakWrites.value()).isBetween(2.0, 8.0);
+        assertThat(trial.readEvents()).containsExactlyElementsOf(manifest);
+      }
+      assertThat(trial.endOffset()).isEqualTo(manifest.size());
+      assertThat(activeWrites.value()).isZero();
+      assertThat(metrics.get("settlement.ingestion.batch.size").summary().max())
+          .isEqualTo(manifest.size());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(ints = {1, 8})
+  void retainsTheLastSuccessfulOffsetAndReplaysThePartiallyPersistedBatch(int admissionLimit)
+      throws Exception {
     // Given an isolated topic, consumer group and database schema.
     try (var trial = new Trial()) {
       var manifest = new GenerateSettlementManifest().generate(trial.run, 31, 4);
       OffsetDateTime firstPartialCommit;
-      try (var app = trial.openApp()) {
+      int duplicatesOnReplay;
+      try (var app = trial.openApp("--settlement.ingestion.admission-limit=" + admissionLimit)) {
         var listener =
             app.getBean(KafkaListenerEndpointRegistry.class)
                 .getListenerContainer("settlement-ingestion");
@@ -113,7 +158,7 @@ class IngestionIntegrationTest {
         trial.awaitCommittedOffset(1);
         listener.stop();
 
-        // When PostgreSQL rejects sequence 2 after sequence 1 commits.
+        // When PostgreSQL rejects sequence 2 in a poll that also contains valid rows.
         trial.jdbc.execute(
             "ALTER TABLE "
                 + trial.schema
@@ -126,7 +171,7 @@ class IngestionIntegrationTest {
             .atMost(deadline)
             .untilAsserted(
                 () -> {
-                  assertThat(attempts(app)).isEqualTo(3);
+                  assertThat(attempts(app)).isBetween(3.0, 4.0);
                   assertThat(listener.isRunning()).isFalse();
                 });
         assertThat(
@@ -135,11 +180,20 @@ class IngestionIntegrationTest {
                     .summary()
                     .max())
             .isEqualTo(3);
-        // Then the failed batch retains its starting offset and durable prefix.
+        // Then the failed batch retains its offset and completed writes.
         assertThat(trial.committedOffset()).isEqualTo(1);
         assertThat(trial.endOffset()).isEqualTo(4);
-        assertThat(trial.readEvents()).containsExactlyElementsOf(manifest.subList(0, 2));
+        var persisted = trial.readEvents();
+        assertThat(persisted)
+            .contains(manifest.get(0), manifest.get(1))
+            .doesNotContain(manifest.get(2))
+            .isSubsetOf(manifest);
+        if (admissionLimit == 1) {
+          assertThat(persisted).containsExactlyElementsOf(manifest.subList(0, 2));
+          assertThat(attempts(app)).isEqualTo(3);
+        }
         firstPartialCommit = trial.processedAt(1);
+        duplicatesOnReplay = persisted.size() - 1;
       }
 
       // When the dependency is restored and the same group restarts.
@@ -162,7 +216,7 @@ class IngestionIntegrationTest {
                     .get("settlement.ingestion.duplicates")
                     .counter()
                     .count())
-            .isEqualTo(1);
+            .isEqualTo(duplicatesOnReplay);
         assertThat(
                 restarted
                     .getBean(MeterRegistry.class)
@@ -225,7 +279,7 @@ class IngestionIntegrationTest {
       throws Exception {
     // Given a successful prefix and a later poll containing a poison record.
     try (var trial = new Trial();
-        var app = trial.openApp()) {
+        var app = trial.openApp("--settlement.ingestion.admission-limit=1")) {
       var manifest = new GenerateSettlementManifest().generate(trial.run, 31, 3);
       var listener =
           app.getBean(KafkaListenerEndpointRegistry.class)

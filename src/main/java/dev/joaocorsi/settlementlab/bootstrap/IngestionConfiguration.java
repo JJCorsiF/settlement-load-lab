@@ -10,6 +10,7 @@ import dev.joaocorsi.settlementlab.application.port.SettlementEventStore;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import org.apache.kafka.clients.admin.NewTopic;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,8 +35,25 @@ class IngestionConfiguration {
 
   @Bean
   SettlementBatchListener settlementBatchListener(
-      SettlementEventStore store, MeterRegistry metrics) {
-    var ingestion = new IngestSettlementBatch(store, new MicrometerIngestionObserver(metrics));
+      SettlementEventStore store,
+      MeterRegistry metrics,
+      @Value("${settlement.ingestion.admission-limit}") int limit,
+      @Value("${settlement.ingestion.unsafe}") boolean unsafe,
+      @Value("${settlement.ingestion.batch-deadline}") Duration deadline) {
+    var ingestion =
+        new IngestSettlementBatch(
+            store,
+            new MicrometerIngestionObserver(metrics),
+            Thread::startVirtualThread,
+            limit,
+            unsafe,
+            deadline,
+            () -> {
+              LoggerFactory.getLogger(IngestionConfiguration.class)
+                  .error(
+                      "Settlement batch deadline expired with unfinished writes. Terminating before replay.");
+              Runtime.getRuntime().halt(1);
+            });
     return new SettlementBatchListener(ingestion, new SettlementEventJson());
   }
 

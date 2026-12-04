@@ -6,4 +6,8 @@ public interface IngestionObserver {
   void deliveryAttempted();
 
   void duplicateAccepted();
+
+  void writeStarted();
+
+  void writeFinished();
 }
