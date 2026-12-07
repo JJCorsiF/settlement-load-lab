@@ -7,14 +7,21 @@ import dev.joaocorsi.settlementlab.SettlementLoadLabApplication;
 import dev.joaocorsi.settlementlab.adapter.json.SettlementEventJson;
 import dev.joaocorsi.settlementlab.adapter.out.kafka.KafkaSettlementEventPublisher;
 import dev.joaocorsi.settlementlab.application.GenerateSettlementManifest;
+import dev.joaocorsi.settlementlab.application.port.SettlementEventStore;
 import dev.joaocorsi.settlementlab.domain.SettlementEvent;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -28,9 +35,11 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -310,6 +319,116 @@ class IngestionIntegrationTest {
     }
   }
 
+  @Test
+  void replaysAfterTheProcessIsKilledBetweenTheDatabaseAndKafkaCommits(@TempDir Path output)
+      throws Exception {
+    // Given a child that pauses after its database commit and before returning to Kafka.
+    try (var trial = new Trial();
+        var child = trial.openChild(output, true)) {
+      var manifest = new GenerateSettlementManifest().generate(trial.run, 31, 1);
+      trial.awaitTopic(child);
+      trial.publish(manifest);
+      child.awaitPause();
+      assertThat(trial.readEvents()).containsExactlyElementsOf(manifest);
+      assertThat(trial.committedOffset()).isNull();
+      var originalWrite = trial.processedAt(0);
+
+      // When the process is forcibly killed and the same consumer group restarts.
+      assertThat(child.process.isAlive()).isTrue();
+      child.kill();
+      trial.replay(manifest);
+
+      // Then replay acknowledged the event and preserved the original durable row.
+      assertThat(trial.processedAt(0)).isEqualTo(originalWrite);
+    }
+  }
+
+  @Test
+  void terminatesTheProcessWithAStuckWriterBeforeReplaying(@TempDir Path output) throws Exception {
+    // Given a child with a short batch deadline and a writer paused before inserting.
+    try (var trial = new Trial();
+        var child = trial.openChild(output, false)) {
+      var manifest = new GenerateSettlementManifest().generate(trial.run, 31, 1);
+      trial.awaitTopic(child);
+
+      // When the listener processes the event and the writer outlives the deadline.
+      trial.publish(manifest);
+      child.awaitPause();
+
+      // Then the process exits on its own before committing the failed poll.
+      assertThat(child.process.waitFor(30, TimeUnit.SECONDS))
+          .as("child log: %s", child.log)
+          .isTrue();
+      assertThat(child.process.exitValue()).isEqualTo(1);
+      assertThat(Files.readString(child.log))
+          .contains("Settlement batch deadline expired with unfinished writes");
+      assertThat(trial.committedOffset()).isNull();
+      assertThat(trial.readEvents()).isEmpty();
+      trial.replay(manifest);
+    }
+  }
+
+  private record ChildProcess(Process process, Path gate, Path log) implements AutoCloseable {
+    void awaitPause() {
+      await().atMost(Duration.ofSeconds(120)).until(() -> Files.exists(gate) || !process.isAlive());
+      assertThat(gate).as("child log: %s", log).exists();
+    }
+
+    void kill() throws InterruptedException {
+      if (process.isAlive()) {
+        process.destroyForcibly();
+        assertThat(process.waitFor(10, TimeUnit.SECONDS)).as("child log: %s", log).isTrue();
+      }
+    }
+
+    @Override
+    public void close() throws InterruptedException {
+      kill();
+    }
+  }
+
+  public static class PausedWriterProcess {
+    public static void main(String[] args) throws InterruptedException {
+      Path gate = Path.of(args[0]);
+      boolean commitFirst = Boolean.parseBoolean(args[1]);
+      try (var app =
+          new SpringApplicationBuilder(SettlementLoadLabApplication.class)
+              .web(WebApplicationType.NONE)
+              .initializers(
+                  context ->
+                      context
+                          .getBeanFactory()
+                          .addBeanPostProcessor(
+                              new BeanPostProcessor() {
+                                @Override
+                                public Object postProcessAfterInitialization(
+                                    Object bean, String name) {
+                                  if (bean instanceof SettlementEventStore store) {
+                                    return (SettlementEventStore)
+                                        event -> {
+                                          boolean inserted = commitFirst && store.insert(event);
+                                          try {
+                                            Files.createFile(gate);
+                                            new CountDownLatch(1).await();
+                                          } catch (IOException failure) {
+                                            throw new UncheckedIOException(failure);
+                                          } catch (InterruptedException failure) {
+                                            Thread.currentThread().interrupt();
+                                            throw new IllegalStateException(
+                                                "Paused test writer was interrupted", failure);
+                                          }
+                                          return inserted;
+                                        };
+                                  }
+                                  return bean;
+                                }
+                              }))
+              .run(Arrays.copyOfRange(args, 2, args.length))) {
+        new CountDownLatch(1).await();
+      }
+    }
+  }
+
   private double attempts(ConfigurableApplicationContext app) {
     return app.getBean(MeterRegistry.class)
         .get("settlement.ingestion.delivery.attempts")
@@ -354,20 +473,72 @@ class IngestionIntegrationTest {
     }
 
     ConfigurableApplicationContext openApp(String... overrides) {
-      var args =
-          new ArrayList<>(
-              List.of(
-                  "--spring.kafka.bootstrap-servers=" + brokers,
-                  "--spring.kafka.consumer.group-id=" + group,
-                  "--spring.kafka.listener.auto-startup=false",
-                  "--settlement.topic=" + topic,
-                  "--spring.datasource.url=" + withParameters(dbUrl, "currentSchema=" + schema),
-                  "--spring.datasource.username=" + dbUser,
-                  "--spring.datasource.password=" + dbPassword));
+      var args = appArguments();
+      args.add("--spring.kafka.listener.auto-startup=false");
+      args.add("--spring.datasource.password=" + dbPassword);
       args.addAll(List.of(overrides));
       return new SpringApplicationBuilder(SettlementLoadLabApplication.class)
           .web(WebApplicationType.NONE)
           .run(args.toArray(String[]::new));
+    }
+
+    private List<String> appArguments() {
+      return new ArrayList<>(
+          List.of(
+              "--spring.kafka.bootstrap-servers=" + brokers,
+              "--spring.kafka.consumer.group-id=" + group,
+              "--settlement.topic=" + topic,
+              "--spring.datasource.url=" + withParameters(dbUrl, "currentSchema=" + schema),
+              "--spring.datasource.username=" + dbUser));
+    }
+
+    ChildProcess openChild(Path output, boolean commitFirst) throws IOException {
+      var java = ProcessHandle.current().info().command().orElseThrow();
+      var classpath =
+          System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
+      var gate = output.resolve("writer-paused");
+      var log = output.resolve("child.log");
+      var command =
+          new ArrayList<>(
+              List.of(
+                  java,
+                  "-cp",
+                  classpath,
+                  PausedWriterProcess.class.getName(),
+                  gate.toString(),
+                  Boolean.toString(commitFirst)));
+      command.addAll(appArguments());
+      command.add("--spring.kafka.listener.auto-startup=true");
+      // An abrupt exit cannot leave the group, so bound the wait for the old session to expire.
+      command.add("--spring.kafka.consumer.properties[session.timeout.ms]=10000");
+      command.add("--settlement.ingestion.batch-deadline=" + (commitFirst ? "2m" : "10s"));
+      var process =
+          new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(log.toFile());
+      process.environment().put("SPRING_DATASOURCE_PASSWORD", dbPassword);
+      return new ChildProcess(process.start(), gate, log);
+    }
+
+    void awaitTopic(ChildProcess child) {
+      await()
+          .atMost(Duration.ofSeconds(90))
+          .ignoreExceptionsMatching(TimeoutException.class::isInstance)
+          .until(
+              () ->
+                  !child.process.isAlive()
+                      || admin.listTopics().names().get(5, TimeUnit.SECONDS).contains(topic));
+      assertThat(child.process.isAlive()).as("child log: %s", child.log).isTrue();
+    }
+
+    void replay(List<SettlementEvent> manifest) throws Exception {
+      try (var app = openApp()) {
+        app.getBean(KafkaListenerEndpointRegistry.class)
+            .getListenerContainer("settlement-ingestion")
+            .start();
+        awaitCommittedOffset(manifest.size());
+        assertThat(endOffset()).isEqualTo(manifest.size());
+        assertThat(readEvents()).containsExactlyElementsOf(manifest);
+        assertThat(attempts(app)).isEqualTo(manifest.size());
+      }
     }
 
     void publish(List<SettlementEvent> manifest) throws Exception {
