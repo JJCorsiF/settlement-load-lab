@@ -235,8 +235,8 @@ final class ComparisonEvidence {
     var resourceNames = new HashSet<String>();
     for (var line : Files.readAllLines(trial.resolve("resources.jsonl"))) {
       Object name = object(JSON.readValue(line, Map.class)).get("Name");
-      if (name instanceof String service && !service.isBlank()) {
-        resourceNames.add(service);
+      if (name instanceof String serviceName && !serviceName.isBlank()) {
+        resourceNames.add(serviceName);
       }
     }
     if (resourceNames.size() != 3) {
