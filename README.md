@@ -69,6 +69,32 @@ The app admits up to eight concurrent writes by default. For a local comparison,
 
 For a different Actuator port, set `SETTLEMENT_ACTUATOR_URL` to the base URL with a trailing slash.
 
+## Compare bounded and unsafe ingestion
+
+Run the comparison from a clean checkout in Bash on Linux or macOS. It uses
+the project's Java, Maven Wrapper and Docker Compose prerequisites. Leave
+the demo stack stopped so the disposable trials can use the local ports.
+
+```sh
+mkdir -p artifacts
+./scripts/compare.sh artifacts/load-comparison
+```
+
+Use a fresh output path for each run. The runner creates three matched pairs
+using the frozen profile in `scripts/pilot-profile.json` and writes
+`RESULT.md`, the decision, and the raw evidence there. It removes each
+trial's containers and volumes. Use `./scripts/compare.sh --help` for
+calibration, diagnostics and cached-image options.
+
+To compare a durable JSON Lines export with its expected manifest, build the
+application with `./mvnw verify` and run:
+
+```sh
+./scripts/verify_manifest.sh expected.jsonl durable.jsonl
+```
+
+The verifier reports missing, unexpected, changed, and duplicate events.
+
 ## Verify and stop
 
 ```text
