@@ -1,5 +1,5 @@
 {
-  "frozen": false,
+  "frozen": true,
   "run": "e96d2eca-861b-4663-801a-339aab02c564",
   "seed": 319,
   "phases": "4:10,10:160,75:0",
@@ -13,5 +13,7 @@
   "admission_limit": 8,
   "pool_limit": 8,
   "min_durable_outstanding": 200,
-  "sample_count": 103
+  "sample_count": 103,
+  "calibration_revision": "b89404b1ae844abf990d2efd3aa88b89d4d73495d0241692f224348e26c95c3e",
+  "calibration_decision_sha256": "7f454c38f5be208977fad6bfa1afbf809cd82cd1b98664cd29fe26df355685df"
 }
