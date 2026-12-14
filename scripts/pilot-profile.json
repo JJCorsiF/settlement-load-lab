@@ -1,0 +1,16 @@
+{
+  "frozen": true,
+  "run": "e96d2eca-861b-4663-801a-339aab02c564",
+  "seed": 319,
+  "phases": "4:10,2:280,55:0",
+  "count": 600,
+  "hold": "100ms",
+  "offer_seconds": 6,
+  "recovery_deadline_seconds": 55,
+  "max_offer_jitter_ms": 750,
+  "min_peak_lag": 200,
+  "max_p95_offer_jitter_ms": 100,
+  "calibration_revision": "9b024ae868eb6132ed50196c7c0acb98ed0969e7",
+  "calibration_decision_sha256": "8a338868ee5cda700585c014a2e5abe928099239b8d042a979c214e5f3f15dd4",
+  "calibration_limit": "Bounded exact at offset 600 and zero timeouts; two modes not jointly calibrated due to startup timeout"
+}

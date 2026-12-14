@@ -162,7 +162,9 @@ public final class IngestSettlementBatch {
     try {
       observer.writeStarted();
       try {
-        if (!store.insert(event)) {
+        if (store.insert(event)) {
+          observer.eventStored(event);
+        } else {
           observer.duplicateAccepted();
         }
       } finally {
@@ -170,6 +172,7 @@ public final class IngestSettlementBatch {
       }
     } catch (RuntimeException | Error error) {
       failure.compareAndSet(null, error);
+      observer.writeFailed();
       throw error;
     } finally {
       release();

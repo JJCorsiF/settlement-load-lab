@@ -47,6 +47,9 @@ settlement:
 server:
   address: 0.0.0.0
   port: 8080
+logging:
+  level:
+    dev.joaocorsi.settlementlab.adapter.out.metrics.MicrometerIngestionObserver: ${SETTLEMENT_EXPERIMENT_LOG:INFO}
 management:
   endpoints:
     web:

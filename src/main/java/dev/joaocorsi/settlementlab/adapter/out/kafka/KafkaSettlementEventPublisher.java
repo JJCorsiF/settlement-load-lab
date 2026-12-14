@@ -7,11 +7,14 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import org.apache.kafka.clients.producer.Callback;
 import org.apache.kafka.clients.producer.KafkaProducer;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.clients.producer.ProducerRecord;
+import org.apache.kafka.clients.producer.RecordMetadata;
 import org.apache.kafka.common.serialization.StringSerializer;
 
 public final class KafkaSettlementEventPublisher
@@ -41,14 +44,26 @@ public final class KafkaSettlementEventPublisher
   @Override
   public void publish(List<SettlementEvent> manifest) throws InterruptedException {
     for (var event : manifest) {
-      var record = new ProducerRecord<>(topic, event.eventId().toString(), json.encode(event));
       try {
-        producer.send(record).get(10, TimeUnit.SECONDS);
+        send(event, null).get(10, TimeUnit.SECONDS);
       } catch (ExecutionException | TimeoutException failure) {
         throw new IllegalStateException(
             "Kafka did not acknowledge event " + event.eventId(), failure);
       }
     }
+  }
+
+  void prepare() {
+    producer.partitionsFor(topic);
+  }
+
+  Future<RecordMetadata> send(SettlementEvent event, Callback callback) {
+    return producer.send(
+        new ProducerRecord<>(topic, event.eventId().toString(), json.encode(event)), callback);
+  }
+
+  void flush() {
+    producer.flush();
   }
 
   @Override

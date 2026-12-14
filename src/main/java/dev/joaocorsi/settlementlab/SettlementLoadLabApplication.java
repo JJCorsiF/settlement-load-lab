@@ -3,8 +3,11 @@ package dev.joaocorsi.settlementlab;
 import dev.joaocorsi.settlementlab.adapter.in.cli.SettlementCommands;
 import dev.joaocorsi.settlementlab.adapter.json.SettlementEventJson;
 import dev.joaocorsi.settlementlab.adapter.out.kafka.KafkaSettlementEventPublisher;
+import dev.joaocorsi.settlementlab.adapter.out.kafka.OfferSchedule;
+import dev.joaocorsi.settlementlab.adapter.out.kafka.PacedPublisher;
 import dev.joaocorsi.settlementlab.application.GenerateSettlementManifest;
 import dev.joaocorsi.settlementlab.bootstrap.SettlementSampling;
+import java.util.UUID;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -19,9 +22,22 @@ public class SettlementLoadLabApplication {
       return;
     }
     var json = new SettlementEventJson();
+    var generator = new GenerateSettlementManifest();
+    if (args.length > 0 && args[0].equals("pace")) {
+      if (args.length != 4) {
+        throw new IllegalArgumentException("Usage: pace <run-uuid> <seed> <seconds:rate,...>");
+      }
+      var schedule = new OfferSchedule().parse(args[3]);
+      var manifest =
+          generator.generate(UUID.fromString(args[1]), Long.parseLong(args[2]), schedule.size());
+      try (var publisher = new KafkaSettlementEventPublisher(brokers, topic, json)) {
+        new PacedPublisher().publish(publisher, manifest, schedule, System.out);
+      }
+      return;
+    }
     var cli =
         new SettlementCommands(
-            new GenerateSettlementManifest(),
+            generator,
             json,
             manifest -> {
               try (var publisher = new KafkaSettlementEventPublisher(brokers, topic, json)) {

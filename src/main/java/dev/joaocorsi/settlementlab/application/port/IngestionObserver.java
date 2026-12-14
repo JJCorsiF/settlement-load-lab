@@ -1,5 +1,7 @@
 package dev.joaocorsi.settlementlab.application.port;
 
+import dev.joaocorsi.settlementlab.domain.SettlementEvent;
+
 public interface IngestionObserver {
   void batchStarted(int size);
 
@@ -10,4 +12,8 @@ public interface IngestionObserver {
   void writeStarted();
 
   void writeFinished();
+
+  default void eventStored(SettlementEvent event) {}
+
+  default void writeFailed() {}
 }
