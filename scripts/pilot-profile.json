@@ -1,5 +1,5 @@
 {
-  "frozen": false,
+  "frozen": true,
   "run": "e96d2eca-861b-4663-801a-339aab02c564",
   "seed": 319,
   "phases": "4:10,10:160,75:0",
@@ -12,5 +12,8 @@
   "max_p95_offer_jitter_ms": 100,
   "admission_limit": 8,
   "pool_limit": 8,
-  "min_durable_outstanding": 200
+  "min_durable_outstanding": 200,
+  "calibration_revision": "17fc03534da109aa0ed17847789db25c2469cf1510e7b904c442cfb2ab2a3954",
+  "calibration_decision_sha256": "6a053f3189c0cb34269f3df396b85079618e925f59d334c5467dbd1cb0365c67",
+  "sample_count": 103
 }
