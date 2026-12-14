@@ -17,5 +17,6 @@ public interface SettlementRunProbe {
       double writerTimeouts,
       double writerAcquisitions,
       double writerAcquisitionSeconds,
-      double maxBatchSize) {}
+      double maxBatchSize,
+      double activeWrites) {}
 }

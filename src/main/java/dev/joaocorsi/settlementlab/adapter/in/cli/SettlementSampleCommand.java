@@ -23,7 +23,7 @@ public final class SettlementSampleCommand {
     output.println(
         "observed_at,sample_ms,start_offset,end_offset,committed_offset,lag,durable_rows,"
             + "writer_active,writer_pending,writer_timeouts,writer_acquisitions,writer_acquisition_seconds,"
-            + "max_batch_size_window");
+            + "max_batch_size_window,active_writes");
     for (int index = 0; index < request.count(); index++) {
       var timestamp = Instant.now();
       long started = System.nanoTime();
@@ -31,7 +31,7 @@ public final class SettlementSampleCommand {
       var elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
       output.printf(
           Locale.ROOT,
-          "%s,%d,%d,%d,%s,%d,%d,%.0f,%.0f,%.0f,%.0f,%.9f,%.0f%n",
+          "%s,%d,%d,%d,%s,%d,%d,%.0f,%.0f,%.0f,%.0f,%.9f,%.0f,%.0f%n",
           timestamp,
           elapsed,
           reading.startOffset(),
@@ -44,7 +44,8 @@ public final class SettlementSampleCommand {
           reading.writerTimeouts(),
           reading.writerAcquisitions(),
           reading.writerAcquisitionSeconds(),
-          reading.maxBatchSize());
+          reading.maxBatchSize(),
+          reading.activeWrites());
       if (output.checkError()) {
         throw new IOException("Could not write a complete sample");
       }

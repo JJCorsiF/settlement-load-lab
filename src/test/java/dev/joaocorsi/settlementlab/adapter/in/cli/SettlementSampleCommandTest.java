@@ -31,7 +31,7 @@ class SettlementSampleCommandTest {
         (runId, group) -> {
           assertThat(runId).isEqualTo(run);
           assertThat(group).isEqualTo("trial-group");
-          return new Reading(0, 9, null, 9, 2, 8, 3, 1, 10, 1.25, 9);
+          return new Reading(0, 9, null, 9, 2, 8, 3, 1, 10, 1.25, 9, 4);
         },
         csv);
 
@@ -39,7 +39,7 @@ class SettlementSampleCommandTest {
     var lines = output.toString(StandardCharsets.UTF_8).lines().toList();
     assertThat(lines).hasSize(2);
     assertThat(lines.getFirst()).contains("committed_offset,lag,durable_rows");
-    assertThat(lines.getLast()).endsWith(",0,9,,9,2,8,3,1,10,1.250000000,9");
+    assertThat(lines.getLast()).endsWith(",0,9,,9,2,8,3,1,10,1.250000000,9,4");
   }
 
   @Test

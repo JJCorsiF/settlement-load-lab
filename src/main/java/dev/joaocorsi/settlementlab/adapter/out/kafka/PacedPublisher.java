@@ -40,6 +40,7 @@ public final class PacedPublisher {
           });
     }
     publisher.flush();
+    output.printf("FLUSHED,%d%n", System.currentTimeMillis());
     if (failure.get() != null || output.checkError()) {
       throw new IllegalStateException(
           "Could not acknowledge and record every offer", failure.get());

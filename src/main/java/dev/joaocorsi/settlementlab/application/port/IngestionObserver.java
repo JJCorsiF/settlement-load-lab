@@ -13,7 +13,7 @@ public interface IngestionObserver {
 
   void writeFinished();
 
-  default void eventStored(SettlementEvent event) {}
+  default void eventStored(SettlementEvent event, long serviceNanos) {}
 
   default void writeFailed() {}
 }

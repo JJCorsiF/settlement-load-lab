@@ -48,9 +48,9 @@ public final class MicrometerIngestionObserver implements IngestionObserver {
   }
 
   @Override
-  public void eventStored(SettlementEvent event) {
+  public void eventStored(SettlementEvent event, long serviceNanos) {
     if (LOG.isDebugEnabled()) {
-      LOG.debug("LAB_COMMIT {} {}", event.eventId(), System.currentTimeMillis());
+      LOG.debug("LAB_COMMIT {} {} {}", event.eventId(), System.currentTimeMillis(), serviceNanos);
     }
   }
 

@@ -162,8 +162,9 @@ public final class IngestSettlementBatch {
     try {
       observer.writeStarted();
       try {
+        long started = System.nanoTime();
         if (store.insert(event)) {
-          observer.eventStored(event);
+          observer.eventStored(event, System.nanoTime() - started);
         } else {
           observer.duplicateAccepted();
         }

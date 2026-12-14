@@ -72,7 +72,8 @@ public final class SettlementRunReadings implements SettlementRunProbe {
         value(meter("hikaricp.connections.timeout"), "COUNT"),
         value(acquire, "COUNT"),
         value(acquire, "TOTAL_TIME"),
-        value(meter("settlement.ingestion.batch.size"), "MAX"));
+        value(meter("settlement.ingestion.batch.size"), "MAX"),
+        value(meter("settlement.ingestion.writes.active"), "VALUE"));
   }
 
   private long offset(OffsetSpec spec) throws Exception {
