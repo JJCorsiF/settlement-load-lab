@@ -111,3 +111,4 @@ Stopping the stack keeps Kafka and PostgreSQL data.
 
 - [Measured overload and recovery results](docs/RESULTS.md)
 - [Ingestion design and failure behavior](docs/ARCHITECTURE.md)
+- [Runtime dependencies and licenses](docs/DEPENDENCIES.md)
