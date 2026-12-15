@@ -109,4 +109,5 @@ docker compose --project-name settlement-load-lab down
 
 Stopping the stack keeps Kafka and PostgreSQL data.
 
-[Ingestion design and failure behavior](docs/ARCHITECTURE.md)
+- [Measured overload and recovery results](docs/RESULTS.md)
+- [Ingestion design and failure behavior](docs/ARCHITECTURE.md)
