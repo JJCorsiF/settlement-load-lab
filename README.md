@@ -1,6 +1,10 @@
 # Settlement Load Lab
 
-Send synthetic settlement events through Kafka, store them in PostgreSQL, and verify what survives a failed batch.
+Settlement Load Lab demonstrates how a slow PostgreSQL database can exhaust a Kafka consumer’s JDBC pool. The lab sends the same synthetic workload through two consumer modes. One limits concurrent writes to the eight available writer connections. The other submits the full poll without that limit.
+
+In the three reference comparisons, the bounded consumer cleared the backlog, stored all 1,640 expected events, and committed offset 1,640 in every trial. The unsafe consumer stopped after connection acquisition timeouts in every trial. The verifier checks stored event IDs and payloads against the expected manifest. The [evidence from one matched pair](docs/RESULTS.md#evidence-from-one-matched-pair) shows how pool contention stopped the unsafe consumer and how the bounded consumer recovered. See the [batch acknowledgement and replay design](docs/ARCHITECTURE.md#delivery-and-recovery) for what happens if the process dies before Kafka records the offset.
+
+V1 covers a synthetic, single-partition workload on a local machine. Financial calculations and reconciliation are deferred to V2.
 
 ## Run locally
 
@@ -71,23 +75,16 @@ For a different Actuator port, set `SETTLEMENT_ACTUATOR_URL` to the base URL wit
 
 ## Compare bounded and unsafe ingestion
 
-Run the comparison from a clean checkout in Bash on Linux or macOS. It uses
-the project's Java, Maven Wrapper and Docker Compose prerequisites. Leave
-the demo stack stopped so the disposable trials can use the local ports.
+Run the comparison from a clean checkout in Bash on Linux or macOS. It uses the project's Java, Maven Wrapper and Docker Compose prerequisites. Leave the demo stack stopped so the disposable trials can use the local ports.
 
 ```sh
 mkdir -p artifacts
 ./scripts/compare.sh artifacts/load-comparison
 ```
 
-Use a fresh output path for each run. The runner creates three matched pairs
-using the frozen profile in `scripts/pilot-profile.json` and writes
-`RESULT.md`, the decision, and the raw evidence there. It removes each
-trial's containers and volumes. Use `./scripts/compare.sh --help` for
-calibration, diagnostics and cached-image options.
+Use a fresh output path for each run. The runner creates three matched pairs using the frozen profile in `scripts/pilot-profile.json` and removes each trial's containers and volumes. See [how to read the generated evidence](docs/RESULTS.md#read-a-rerun). Use `./scripts/compare.sh --help` for calibration, diagnostics and cached-image options.
 
-To compare a durable JSON Lines export with its expected manifest, build the
-application with `./mvnw verify` and run:
+To compare a durable JSON Lines export with its expected manifest, build the application with `./mvnw verify` and run:
 
 ```sh
 ./scripts/verify_manifest.sh expected.jsonl durable.jsonl
@@ -101,7 +98,7 @@ The verifier reports missing, unexpected, changed, and duplicate events.
 docker compose --project-name settlement-load-lab up -d --wait kafka postgres
 ```
 
-Run `./mvnw -Dlab.integration=true verify` on Linux or macOS, or `mvnw.cmd -Dlab.integration=true verify` in Windows Command Prompt. The integration suite checks exact stored event contents, committed offsets and partial-batch replay. It also exercises a 40-event poll in both modes under the same database slowdown and checks for connection acquisition timeouts.
+Run `./mvnw -Dlab.integration=true verify` on Linux or macOS, or `mvnw.cmd -Dlab.integration=true verify` in Windows Command Prompt. The integration suite checks exact stored event contents, committed offsets, and partial-batch replay. It also checks replay after a crash between the database commit and Kafka offset commit, process termination when a write stalls, and pool contention under a matched 40-event poll.
 
 ```text
 docker compose --project-name settlement-load-lab down
