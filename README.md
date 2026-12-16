@@ -45,6 +45,31 @@ java -jar "%JAR%" produce "%RUN_ID%" 31 4
 
 Reuse the run ID, seed and count to redeliver the same events. Choose a fresh run ID for a separate dataset.
 
+## Verify the four-event sample
+
+On a fresh demo stack, run the Linux or macOS commands below from the repository root after sending the sample. Wait for the Kafka group to show current offset 4, log end offset 4, and lag 0 before comparing PostgreSQL to the manifest.
+
+```sh
+docker compose --project-name settlement-load-lab exec -T kafka \
+  /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap-server kafka:9092 \
+  --describe --group settlement-lab
+
+docker compose --project-name settlement-load-lab exec -T postgres \
+  psql -U lab -d settlement_lab -v ON_ERROR_STOP=1 -tA > artifacts/settlement-durable.jsonl <<'SQL'
+SELECT json_build_object(
+  'runId', run_id, 'eventId', event_id, 'merchantId', merchant_id,
+  'settlementWindow', settlement_window, 'sequenceNumber', sequence_number,
+  'occurredAt', occurred_at, 'producedAt', produced_at
+)
+FROM received_event
+ORDER BY sequence_number;
+SQL
+
+./scripts/verify_manifest.sh artifacts/settlement-manifest.jsonl artifacts/settlement-durable.jsonl
+```
+
+Expect four durable rows with zero missing IDs, unexpected IDs, payload mismatches, or duplicates. Previously used demo volumes can contain other runs, so the four-row and offset expectations apply to a fresh stack.
+
 ## Observe a run
 
 Run the sampler in the same terminal you used to send the sample.
