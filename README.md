@@ -25,8 +25,7 @@ Use the Java release configured in `pom.xml`. On Linux or macOS, install `unzip`
 ```sh
 ./mvnw verify
 mkdir -p artifacts
-set -- target/settlement-load-lab-*.jar
-jar="$1"
+jar=target/settlement-load-lab.jar
 run=00000000-0000-0000-0000-000000000001
 java -jar "$jar" manifest "$run" 31 4 > artifacts/settlement-manifest.jsonl
 java -jar "$jar" produce "$run" 31 4
@@ -37,7 +36,7 @@ java -jar "$jar" produce "$run" 31 4
 ```bat
 mvnw.cmd verify
 if not exist artifacts mkdir artifacts
-for %J in (target\settlement-load-lab-*.jar) do @set "JAR=%J"
+set "JAR=target\settlement-load-lab.jar"
 set "RUN_ID=00000000-0000-0000-0000-000000000001"
 java -jar "%JAR%" manifest "%RUN_ID%" 31 4 > artifacts\settlement-manifest.jsonl
 java -jar "%JAR%" produce "%RUN_ID%" 31 4

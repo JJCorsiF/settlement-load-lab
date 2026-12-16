@@ -49,8 +49,11 @@ services:
     cpus: 1.0
     mem_limit: 512m
   app:
-    image: ${SETTLEMENT_APP_IMAGE:-settlement-load-lab:0.1.0-SNAPSHOT}
-    build: .
+    image: ${SETTLEMENT_APP_IMAGE:-settlement-load-lab:local}
+    build:
+      context: .
+      args:
+        RELEASE_VERSION: ${SETTLEMENT_RELEASE_VERSION:-}
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/settlement_lab
       DB_USER: lab

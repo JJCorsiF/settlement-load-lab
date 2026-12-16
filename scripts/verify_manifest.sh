@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
-jar="$project_root/target/settlement-load-lab-0.1.0-SNAPSHOT.jar"
+jar="$project_root/target/settlement-load-lab.jar"
 
 if [[ "${1:-}" == --help || "${1:-}" == -h ]]; then
   printf 'Usage: %s <manifest.jsonl> <durable.jsonl>\n' "${0##*/}"

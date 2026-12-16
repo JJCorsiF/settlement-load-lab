@@ -5,7 +5,7 @@ set -Eeuo pipefail
 project_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$project_root"
 profile="$project_root/scripts/pilot-profile.json"
-jar="$project_root/target/settlement-load-lab-0.1.0-SNAPSHOT.jar"
+jar="$project_root/target/settlement-load-lab.jar"
 original_arguments=("$@")
 mode=comparison
 runtime_image=
@@ -120,7 +120,7 @@ experiment=(java -Xmx192m -jar "$jar" experiment)
 "${experiment[@]}" metadata "$profile" "$output" "$revision" "$image" "$runtime_image" "$jar" "$0" "${original_arguments[@]}" ||
   bootstrap_failure 'Could not record the experiment setup metadata.'
 if [[ -z "$runtime_image" ]]; then
-  run_timed 900 docker compose --env-file /dev/null -f "$project_root/compose.yaml" build app > "$output/image.log" 2>&1 || {
+  SETTLEMENT_RELEASE_VERSION= run_timed 900 docker compose --env-file /dev/null -f "$project_root/compose.yaml" build app > "$output/image.log" 2>&1 || {
     "${experiment[@]}" inconclusive "$output" 'Application image build failed. See image.log.'
     exit 1
   }

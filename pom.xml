@@ -9,10 +9,11 @@
   </parent>
   <groupId>dev.joaocorsi</groupId>
   <artifactId>settlement-load-lab</artifactId>
-  <version>0.1.0-SNAPSHOT</version>
+  <version>${revision}</version>
   <name>Settlement Load Lab</name>
   <description>Synthetic local laboratory for backend overload diagnosis and recovery</description>
   <properties>
+      <revision>1.0.0</revision>
       <java.version>21</java.version>
       <logback.version>1.6.6</logback.version>
       <jackson-bom.version>3.2.4</jackson-bom.version>
@@ -112,6 +113,7 @@
     </dependency>
   </dependencies>
   <build>
+      <finalName>${project.artifactId}</finalName>
       <plugins>
           <plugin>
               <groupId>com.diffplug.spotless</groupId>

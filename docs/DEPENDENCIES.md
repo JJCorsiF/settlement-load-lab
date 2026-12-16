@@ -32,7 +32,7 @@ To refresh the inventory, resolve the Maven runtime graph and inspect the assemb
 ```sh
 ./mvnw verify
 ./mvnw dependency:list -DincludeScope=runtime -DoutputFile=target/runtime-dependencies.txt
-jar tf target/settlement-load-lab-0.1.0-SNAPSHOT.jar
+jar tf target/settlement-load-lab.jar
 ```
 
 The demo also uses pin-by-digest images for Apache Kafka 4.1.2 and PostgreSQL 17.11 in [compose.yaml](../compose.yaml), and Eclipse Temurin 21 JDK and JRE images in the [Dockerfile](../Dockerfile). The primary upstream licenses are Apache-2.0 for Kafka, the PostgreSQL License for PostgreSQL, and GPL-2.0 with the Classpath Exception for OpenJDK. Image packages and bundled native code have their own notices. This inventory summarizes the primary components and Maven artifacts. For redistribution, consult the notices in the exact artifacts and images. The vendored Maven Wrapper license and notice are in [third-party/maven-wrapper](../third-party/maven-wrapper).
