@@ -93,13 +93,17 @@ trap stop_runner INT TERM
 # Fresh output prevents accidental replacement of an earlier experiment's evidence.
 mkdir -- "$output"
 output="$(cd -- "$output" && pwd)"
-revision="$(git rev-parse HEAD)"
-if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
-  printf 'Run from a clean versioned checkout.\n' >&2
-  exit 1
+revision=
+image="settlement-overload:local"
+if project_git_root="$(git rev-parse --show-toplevel 2>/dev/null)" && [[ "$project_git_root" == "$project_root" ]]; then
+  revision="$(git rev-parse HEAD)"
+  if [[ -n "$(git status --porcelain --untracked-files=no)" ]]; then
+    printf 'Run from a source directory without uncommitted changes.\n' >&2
+    exit 1
+  fi
+  image_revision="$(git log -1 --format=%H -- Dockerfile .mvn mvnw pom.xml src build)"
+  image="settlement-overload:${image_revision:0:12}"
 fi
-image_revision="$(git log -1 --format=%H -- Dockerfile .mvn mvnw pom.xml src build)"
-image="settlement-overload:${image_revision:0:12}"
 export SETTLEMENT_APP_IMAGE="$image"
 
 bootstrap_failure() {
@@ -307,4 +311,4 @@ else
     for trial_mode in "${modes[@]}"; do run_trial "$trial_mode" "$pair-$trial_mode"; done
   done
 fi
-"${experiment[@]}" finish "$profile" "$output" "$mode" "$revision"
+"${experiment[@]}" finish "$profile" "$output" "$mode"

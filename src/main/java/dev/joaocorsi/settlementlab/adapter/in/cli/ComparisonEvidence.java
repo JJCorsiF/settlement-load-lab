@@ -327,8 +327,7 @@ final class ComparisonEvidence {
     return result;
   }
 
-  static int finish(Path profilePath, Path output, String mode, String revision)
-      throws IOException {
+  static int finish(Path profilePath, Path output, String mode) throws IOException {
     var profile = read(profilePath);
     if ("diagnostic".equals(mode)) {
       var trial = trialResult(output.resolve("diagnostic-bounded"), "bounded");
@@ -374,7 +373,7 @@ final class ComparisonEvidence {
     write(
         output.resolve("decision.json"),
         Map.of("result", verdict, "trials", results, "pairs", contracts, "limits", LIMITS));
-    report(output, profile, revision, verdict, results);
+    report(output, profile, verdict, results);
     return accepted ? 0 : 1;
   }
 
@@ -431,19 +430,10 @@ final class ComparisonEvidence {
   }
 
   private static void report(
-      Path output,
-      Map<String, Object> profile,
-      String revision,
-      String verdict,
-      List<Map<String, Object>> results)
+      Path output, Map<String, Object> profile, String verdict, List<Map<String, Object>> results)
       throws IOException {
     var report = new StringBuilder("# Settlement Load Lab comparison\n\n");
-    report
-        .append("Result **")
-        .append(verdict)
-        .append("** at revision \u0060")
-        .append(revision)
-        .append("\u0060.\n\n");
+    report.append("Result **").append(verdict).append("**. See [run details](run.json).\n\n");
     report
         .append("Each trial offered ")
         .append(profile.get("count"))

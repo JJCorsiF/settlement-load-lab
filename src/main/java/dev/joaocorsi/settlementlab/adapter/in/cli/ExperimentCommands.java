@@ -82,8 +82,8 @@ public final class ExperimentCommands {
             path(args, 1), path(args, 2), path(args, 3), Integer.parseInt(args[4]), args[5]);
       }
       case "finish" -> {
-        verifyArguments(args, 5);
-        return ComparisonEvidence.finish(path(args, 1), path(args, 2), args[3], args[4]);
+        verifyArguments(args, 4);
+        return ComparisonEvidence.finish(path(args, 1), path(args, 2), args[3]);
       }
       case "invalid" -> {
         verifyArguments(args, 4);
@@ -138,7 +138,12 @@ public final class ExperimentCommands {
     var profile = (ObjectNode) JSON.readTree(path(args, 1));
     profile.put("image", args[4]);
     var metadata = new LinkedHashMap<String, Object>();
-    metadata.put("revision", args[3]);
+    if (!args[3].isEmpty()) {
+      metadata.put("revision", args[3]);
+    }
+    metadata.put(
+        "application_version", ExperimentCommands.class.getPackage().getImplementationVersion());
+    metadata.put("jar_sha256", hash(path(args, 6)));
     metadata.put("command", Arrays.asList(args).subList(7, args.length));
     metadata.put("profile", profile);
     metadata.put("cpu_count", Runtime.getRuntime().availableProcessors());
@@ -151,7 +156,6 @@ public final class ExperimentCommands {
     }
     if (!args[5].isEmpty()) {
       metadata.put("runtime_image", args[5]);
-      metadata.put("jar_sha256", hash(path(args, 6)));
     }
     write(directory.resolve("run.json"), metadata);
   }

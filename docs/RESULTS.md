@@ -4,7 +4,7 @@ Admission control let one Kafka consumer absorb a temporary input spike without 
 
 ## Reproduce the experiment
 
-Follow the [local prerequisites](../README.md#run-locally) and stop the demo stack to free its ports. From a clean checkout, run the comparison in Bash on Linux or macOS.
+Follow the [local prerequisites](../README.md#run-locally) and stop the demo stack to free its ports. From the project directory, run the comparison in Bash on Linux or macOS.
 
 ```sh
 ./scripts/demo.sh down
@@ -18,7 +18,7 @@ Every trial offers the same 1,640 synthetic events to one partition, at 10 event
 
 ## Reference measurement
 
-Three matched pairs passed on December 14, 2026, using revision `6ee4d91` on Linux. The runner used an offline build of the application JAR with the cached app image (`--runtime-image settlement-load-lab:0.1.0-SNAPSHOT`).
+Three matched pairs passed on Linux on December 14, 2026. The runner used a locally built application JAR and a cached compatible runtime image.
 
 | Pair | Bounded peak Kafka lag | Bounded drain | Bounded rows / committed offset | Unsafe rows / committed offset | Unsafe pool timeouts |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -30,7 +30,7 @@ All bounded runs had zero pool timeouts. All six producers acknowledged all 1,64
 
 ## Evidence from one matched pair
 
-The December 15, 2026 repeat on Linux at revision `3ec836c` used the same [frozen profile](../scripts/pilot-profile.json), a freshly built application JAR and a cached compatible runtime image. This is pair 1 of that repeat, separate from the reference measurements above.
+The December 15, 2026 repeat on Linux used the same [frozen profile](../scripts/pilot-profile.json), a freshly built application JAR and a cached compatible runtime image. This is pair 1 of that repeat, separate from the reference measurements above.
 
 | Check | Bounded | Unsafe |
 | --- | ---: | ---: |
@@ -67,6 +67,7 @@ The tables above summarize the recorded experiments. When you run `scripts/compa
 | --- | --- |
 | `RESULT.md` | Human-readable verdict and results for all three matched pairs. Start here. |
 | `decision.json` | Machine-readable verdict and the checks that each pair used matching images, settings, and resource budgets. An inconclusive verdict means the experiment did not establish the comparison. |
+| `run.json` | Setup details, including the application version, build checksum, and workload profile. |
 | `1-bounded/result.json` | Summary for the first bounded trial, including peak lag, drain time, connection timeouts, and the final committed offset. |
 | `1-bounded/integrity.json` | Manifest differences, including missing or unexpected IDs, altered payloads, and duplicates. |
 | `1-bounded/samples.csv` | Time series of Kafka offsets, durable rows, and connection-pool activity. |

@@ -4,7 +4,7 @@ Settlement Load Lab demonstrates how a slow PostgreSQL database can exhaust a Ka
 
 In the three reference comparisons, the bounded consumer cleared the backlog, stored all 1,640 expected events, and committed offset 1,640 in every trial. The unsafe consumer stopped after connection acquisition timeouts in every trial. The verifier checks stored event IDs and payloads against the expected manifest. The [evidence from one matched pair](docs/RESULTS.md#evidence-from-one-matched-pair) shows how pool contention stopped the unsafe consumer and how the bounded consumer recovered. See the [batch acknowledgement and replay design](docs/ARCHITECTURE.md#delivery-and-recovery) for what happens if the process dies before Kafka records the offset.
 
-V1 covers a synthetic, single-partition workload on a local machine. Financial calculations and reconciliation are deferred to V2.
+The lab covers a synthetic, single-partition workload on a local machine. Financial calculations and reconciliation are outside its scope.
 
 ## Run locally
 
@@ -99,7 +99,7 @@ For a different Actuator port, set `SETTLEMENT_ACTUATOR_URL` to the base URL wit
 
 ## Compare bounded and unsafe ingestion
 
-Run the comparison from a clean checkout in Bash on Linux or macOS. It uses the project's Java, Maven Wrapper and Docker Compose prerequisites. Leave the demo stack stopped so the disposable trials can use the local ports.
+Run the comparison from the project directory in Bash on Linux or macOS. It uses the project's Java, Maven Wrapper and Docker Compose prerequisites. Leave the demo stack stopped so the disposable trials can use the local ports.
 
 ```sh
 mkdir -p artifacts
